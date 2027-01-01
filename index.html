@@ -25,12 +25,32 @@ nav button{flex:1;background:none;color:#64748b}nav button.on{background:#ccfbf1
 const KEY='hanout_tracker_entries_v1';
 const T={sale:'بيع',purchase:'شراء',loss:'خسارة',credit:'كريدي',payment:'خلاص كريدي'};
 const $=id=>document.getElementById(id);
-let data=[];try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const money=n=>+(+n).toFixed(2);
-function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
-function add(type,amount,customer,note){data.push({id:Date.now()+'-'+Math.random(),type,amount:money(amount),customer,note,date:$('date').value||today(),createdAt:Date.now()})}
+const makeId=()=>Date.now()+'-'+Math.random().toString(36).slice(2,10);
+const hasType=t=>Object.prototype.hasOwnProperty.call(T,t);
+const validEntry=x=>!!x&&typeof x==='object'&&!Array.isArray(x)&&hasType(x.type)&&typeof x.amount!=='boolean'&&Number.isFinite(+x.amount)&&+x.amount>0&&typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(x.date.trim());
+function normalizeEntry(x){
+ const c=Number(x.createdAt);
+ return{id:x.id!=null&&String(x.id).trim()?String(x.id):makeId(),type:x.type,amount:money(x.amount),customer:String(x.customer??'').trim(),note:String(x.note??''),date:x.date.trim().slice(0,10),createdAt:Number.isFinite(c)&&c>0?c:Date.now()};
+}
+function loadEntries(){
+ try{
+  const raw=localStorage.getItem(KEY);
+  if(!raw)return[];
+  const parsed=JSON.parse(raw);
+  return Array.isArray(parsed)?parsed.filter(validEntry).map(normalizeEntry):[];
+ }catch(e){return[]}
+}
+let data=loadEntries();
+function save(){
+ let ok=true;
+ try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){ok=false;alert('ما قدرناش نحفظو البيانات فالمتصفح (الذاكرة عامرة أو مسدودة)')}
+ render();
+ return ok;
+}
+function add(type,amount,customer,note){data.push(normalizeEntry({id:makeId(),type,amount,customer,note,date:$('date').value||today(),createdAt:Date.now()}))}
 function render(){
  const d=$('date').value||today(),p=$('period').value;
  const list=data.filter(e=>p=='all'||e.date.startsWith(p=='day'?d:d.slice(0,7))).reverse();
@@ -63,7 +83,8 @@ $('list').onclick=e=>{const id=e.target.dataset.id;if(id&&confirm('تمسح ال
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
 $('json').onclick=()=>download(`hisabi_${today()}.json`,JSON.stringify(data),'application/json');
 $('csv').onclick=()=>download(`hisabi_${today()}.csv`,'\uFEFF'+[['التاريخ','النوع','الثمن','الكليان','التفاصيل'],...data.map(e=>[e.date,T[e.type],e.amount,e.customer,e.note])].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
-$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d)||!d.every(x=>T[x.type]&&x.date))throw 0;if(confirm('هادشي غادي يعوض البيانات الحالية. نكملو؟')){data=d.map(x=>({...x,customer:x.customer||''}));save()}}catch(_){alert('الملف ما صالحش')}e.target.value=''};
+$('file').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d)||!d.every(validEntry))throw 0;if(confirm('هادشي غادي يعوض البيانات الحالية. نكملو؟')){data=d.map(normalizeEntry);save()}}catch(_){alert('الملف ما صالحش')}e.target.value=''};
+window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){data=loadEntries();render()}});
 function tab(t){document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 tab('add');render();
