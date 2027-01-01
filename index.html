@@ -12,10 +12,12 @@ button{background:#0f766e;color:#fff;border:0;font-weight:700;margin:2px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #e2e8f0}.row button{background:#fee2e2;color:#b91c1c}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e2e8f0;padding:6px}
 nav button{flex:1;background:none;color:#64748b}nav button.on{background:#ccfbf1;color:#115e59}
+#mic.rec{background:#dc2626}
+#vstatus{font-size:.82rem;color:#475569;margin-top:6px;min-height:1.1em}
 </style></head><body>
 <header>🏪 حسابي — دفتر المحل</header><main>
 <section data-v="add"><select id="type"></select><input id="amount" type="number" inputmode="decimal" placeholder="الثمن بالدرهم"><input id="customer" placeholder="سمية الكليان (للكريدي والخلاص)"><input id="note" placeholder="التفاصيل"><input id="date" type="date"><button id="add">حفظ</button></section>
-<section data-v="add"><textarea id="text" placeholder="بعت خمسة وعشرين درهم، كريديت جوج دراهم لعلي"></textarea><button id="mic">🎤 هضر</button><button id="parse">سجل النص</button></section>
+<section data-v="add"><textarea id="text" placeholder="بعت خمسة وعشرين درهم، كريديت جوج دراهم لعلي"></textarea><button id="mic" aria-pressed="false">🎤 هضر</button><button id="parse">سجل النص</button><div id="vstatus" aria-live="polite"></div></section>
 <section data-v="rep"><select id="period"><option value="day">النهار</option><option value="month">الشهر</option><option value="all">الكل</option></select><div id="totals"></div></section>
 <section data-v="log"><b>السجل</b><div id="list"></div></section>
 <section data-v="debt"><b>الكريدي الباقي</b><div id="debts"></div></section>
@@ -61,7 +63,9 @@ function render(){
  $('debts').innerHTML=Object.entries(c).filter(x=>money(x[1])!=0).map(([n,v])=>`<div class="row"><span>${esc(n)}</span><b>${money(v)}</b></div>`).join('');
 }
 const N={نص:.5,واحد:1,جوج:2,زوج:2,تلاتة:3,تلت:3,ربعة:4,ربع:4,خمسة:5,خمس:5,ستة:6,ست:6,سبعة:7,سبع:7,تمنية:8,تمن:8,تسعود:9,تسعة:9,تسع:9,عشرة:10,حداش:11,طناش:12,تلطاش:13,ربعطاش:14,خمسطاش:15,ستاش:16,سبعطاش:17,تمنطاش:18,تسعطاش:19,عشرين:20,تلاتين:30,ربعين:40,خمسين:50,ستين:60,سبعين:70,تمانين:80,تسعين:90,ميتين:200,ألفين:2000};
+const normText=s=>String(s||'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/٫/g,'.').replace(/٬/g,'');
 function amountOf(t){
+ t=normText(t);
  let v=0,m=t.match(/\d+([.,]\d+)?/);
  if(m)v=+m[0].replace(',','.');
  else{let prev=0;for(let w of t.split(/\s+/)){if(!(w in N)&&w[0]=='و')w=w.slice(1);
@@ -70,14 +74,75 @@ function amountOf(t){
   if(!v)v=/درهمين/.test(t)?2:/درهم/.test(t)?1:0}
  return /ريال/.test(t)?v/20:v}
 function typeOf(t){return /خسر|ضاع|فسد|تهرس/.test(t)?'loss':/شري|جبت|تقديت/.test(t)?'purchase':/خلص|رجع ليا|سدد/.test(t)?'payment':/كريدي|سلف|دين/.test(t)?'credit':'sale'}
+function parseItems(raw){
+ return String(raw||'').split(/[،,;\n]+|\s+و(?=(?:بعت|شريت|خسرت|كريدي|خلصني))/).map(x=>x.trim()).filter(Boolean).map(x=>{const type=typeOf(x),debt=type=='credit'||type=='payment',m=x.match(/(?:\sل|\sعند\s+)((?:عبد\s+)?[\u0621-\u064A]+)/);return{type,amount:amountOf(x),customer:debt?(m?m[1]:'بلا سمية'):'',note:x}}).filter(i=>i.amount>0);
+}
 $('type').innerHTML=Object.keys(T).map(k=>`<option value="${k}">${T[k]}</option>`).join('');
 $('date').value=today();
 $('add').onclick=()=>{const t=$('type').value,a=+$('amount').value,c=$('customer').value.trim(),debt=t=='credit'||t=='payment';if(!(a>0)||debt&&!c)return alert('دخل الثمن، وسمية الكليان فالكريدي');add(t,a,debt?c:'',$('note').value);$('amount').value=$('note').value='';save()};
 $('parse').onclick=()=>{
- const items=$('text').value.split(/[،,;\n]+|\s+و(?=(?:بعت|شريت|خسرت|كريدي|خلصني))/).map(x=>x.trim()).filter(Boolean).map(x=>{const type=typeOf(x),debt=type=='credit'||type=='payment',m=x.match(/(?:\sل|\sعند\s+)((?:عبد\s+)?[\u0621-\u064A]+)/);return{type,amount:amountOf(x),customer:debt?(m?m[1]:'بلا سمية'):'',note:x}}).filter(i=>i.amount>0);
+ const items=parseItems($('text').value);
  if(!items.length)return alert('ما فهمتش الثمن');
- if(confirm(items.map(i=>`${T[i.type]}: ${i.amount} ${i.customer}`).join('\n'))){items.forEach(i=>add(i.type,i.amount,i.customer,i.note));$('text').value='';save()}};
-$('mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('الصوت ما مدعومش');const r=new R();r.lang='ar-MA';r.onstart=()=>$('mic').textContent='كنسمع...';r.onresult=e=>$('text').value=e.results[0][0].transcript;r.onend=()=>$('mic').textContent='🎤 هضر';r.onerror=()=>{r.onend();alert('مشكل فالميكروفون')};r.start()};
+ if(confirm(items.map(i=>`${T[i.type]}: ${i.amount} ${i.customer}`).join('\n'))){items.forEach(i=>add(i.type,i.amount,i.customer,i.note));$('text').value='';setVStatus('');save()}};
+const VOICE_ERRORS={'no-speech':'ما سمعت والو، عاود هضر','audio-capture':'الميكروفون ما لقيناهش أو ما خدامش','not-allowed':'خاصك تعطي الإذن للميكروفون','service-not-allowed':'خاصك تعطي الإذن للميكروفون','network':'خاص الأنترنت باش يخدم الصوت'};
+let activeRec=null;
+function setMicUI(on){const b=$('mic');b.classList.toggle('rec',on);b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'⏹ وقف':'🎤 هضر'}
+function setVStatus(msg){$('vstatus').textContent=msg||''}
+function startVoice(lang,baseText){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){setVStatus('الصوت ما مدعومش فهاد المتصفح');return}
+ const r=new SR();
+ let captured='',hasFinal=false,hadError=false,retryFallback=false;
+ r.lang=lang;
+ r.interimResults=true;
+ r.maxAlternatives=1;
+ r.continuous=false;
+ r.onstart=()=>{setMicUI(true);setVStatus(lang==='ar-MA'?'كنسمع (ar-MA)... هضر دابا':'كنسمع (ar)... هضر دابا')};
+ r.onresult=e=>{
+  let finalTxt='',interimTxt='';
+  for(let i=0;i<e.results.length;i++){
+   const res=e.results[i],tr=(res[0]&&res[0].transcript)||'';
+   if(res.isFinal)finalTxt+=tr+' ';
+   else interimTxt+=tr+' ';
+  }
+  const spoken=(finalTxt+interimTxt).trim();
+  if(spoken){
+   captured=spoken;
+   $('text').value=baseText?baseText+'، '+spoken:spoken;
+  }
+  if(finalTxt.trim())hasFinal=true;
+ };
+ r.onerror=e=>{
+  if(e.error==='language-not-supported'&&lang==='ar-MA'){retryFallback=true;return}
+  hadError=true;
+  if(e.error==='aborted'){setVStatus('');return}
+  setVStatus(VOICE_ERRORS[e.error]||'وقع مشكل فالميكروفون، عاود جرب');
+ };
+ r.onend=()=>{
+  activeRec=null;
+  setMicUI(false);
+  if(retryFallback){
+   setVStatus('ar-MA ما مدعومش، كنجرب العربية...');
+   startVoice('ar',baseText);
+   return;
+  }
+  if(hadError)return;
+  if(captured){
+   const items=parseItems(captured);
+   if(items.length)setVStatus(`فهمت ${items.length} عملية: ${items.map(i=>`${T[i.type]} ${i.amount}${i.customer?' ('+i.customer+')':''}`).join('، ')} — ضغط "سجل النص"`);
+   else setVStatus('تسجل النص، راجعو وزيد الثمن إيلا ناقص');
+  }else if(!hasFinal){
+   setVStatus('ما تسجل والو، عاود جرب');
+  }
+ };
+ activeRec=r;
+ setMicUI(true);
+ try{r.start()}catch(_){activeRec=null;setMicUI(false);setVStatus('ما قدرناش نبداو الميكروفون')}
+}
+$('mic').onclick=()=>{
+ if(activeRec){try{activeRec.stop()}catch(_){activeRec=null;setMicUI(false)}return}
+ startVoice('ar-MA',$('text').value.trim());
+};
 $('date').onchange=$('period').onchange=render;
 $('list').onclick=e=>{const id=e.target.dataset.id;if(id&&confirm('تمسح العملية؟')){data=data.filter(x=>x.id!=id);save()}};
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
