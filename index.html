@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>حسابي</title><script src="bridge.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#f3f5f8;color:#0f172a;padding-bottom:80px}
+header{background:linear-gradient(135deg,#0f766e,#0d9488);color:#fff;padding:18px;border-radius:0 0 24px 24px;font-size:1.2rem;font-weight:800}
+main{max-width:560px;margin:auto;padding:14px}
+section{background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 4px 16px #0f172a10}
+section[data-v]{display:none}section.on{display:block}
+input,select,textarea,button{font:inherit;padding:11px;border-radius:12px;border:1px solid #e2e8f0;max-width:100%}
+input,select,textarea{width:100%;margin-bottom:8px;background:#f8fafc}
+button{background:#0f766e;color:#fff;border:0;font-weight:700;margin:2px}
+#totals{display:grid;grid-template-columns:1fr 1fr;gap:8px}#totals div{background:#f8fafc;border-radius:14px;padding:12px;font-size:.85rem}#totals b{display:block;font-size:1.25rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #e2e8f0}.row button{background:#fee2e2;color:#b91c1c}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e2e8f0;padding:6px}
+nav button{flex:1;background:none;color:#64748b}nav button.on{background:#ccfbf1;color:#115e59}
+</style></head><body>
+<header>🏪 حسابي — دفتر المحل</header><main>
+<section data-v="add"><select id="type"></select><input id="amount" type="number" inputmode="decimal" placeholder="الثمن بالدرهم"><input id="customer" placeholder="سمية الكليان (للكريدي والخلاص)"><input id="note" placeholder="التفاصيل"><input id="date" type="date"><button id="add">حفظ</button></section>
+<section data-v="add"><textarea id="text" placeholder="بعت خمسة وعشرين درهم، كريديت جوج دراهم لعلي"></textarea><button id="mic">🎤 هضر</button><button id="parse">سجل النص</button></section>
+<section data-v="rep"><select id="period"><option value="day">النهار</option><option value="month">الشهر</option><option value="all">الكل</option></select><div id="totals"></div></section>
+<section data-v="log"><b>السجل</b><div id="list"></div></section>
+<section data-v="debt"><b>الكريدي الباقي</b><div id="debts"></div></section>
+<section data-v="debt"><button id="json">Backup</button><button id="csv">Excel (CSV)</button><br>استرجاع نسخة:<input id="file" type="file"></section>
+</main><nav><button data-t="add">➕ العمليات</button><button data-t="rep">📊 التقارير</button><button data-t="log">🧾 السجل</button><button data-t="debt">📒 الكريدي</button></nav>
+<script>
+const KEY='hanout_tracker_entries_v1';
+const T={sale:'بيع',purchase:'شراء',loss:'خسارة',credit:'كريدي',payment:'خلاص كريدي'};
+const $=id=>document.getElementById(id);
+let data=[];try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const money=n=>+(+n).toFixed(2);
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function add(type,amount,customer,note){data.push({id:Date.now()+'-'+Math.random(),type,amount:money(amount),customer,note,date:$('date').value||today(),createdAt:Date.now()})}
+function render(){
+ const d=$('date').value||today(),p=$('period').value;
+ const list=data.filter(e=>p=='all'||e.date.startsWith(p=='day'?d:d.slice(0,7))).reverse();
+ const s={sale:0,purchase:0,loss:0,credit:0,payment:0};list.forEach(e=>s[e.type]+=+e.amount);
+ $('totals').innerHTML=Object.keys(T).map(k=>`<div>${T[k]}: <b>${money(s[k])}</b></div>`).join('')+`<div>الفلوس الداخلة: <b>${money(s.sale+s.payment)}</b></div><div>الصافي (بيع + كريدي − شراء − خسارة): <b>${money(s.sale+s.credit-s.purchase-s.loss)}</b></div>`;
+ $('list').innerHTML=[...data].reverse().map(e=>`<div class="row"><span>${T[e.type]} ${esc(e.customer)} ${esc(e.note)}<br><small>${esc(e.date)}</small></span><b>${money(e.amount)}</b><button data-id="${esc(e.id)}">×</button></div>`).join('');
+ const c={};data.forEach(e=>{if(e.type=='credit'||e.type=='payment'){const n=e.customer.trim();c[n]=(c[n]||0)+(e.type=='credit'?1:-1)*e.amount}});
+ $('debts').innerHTML=Object.entries(c).filter(x=>money(x[1])!=0).map(([n,v])=>`<div class="row"><span>${esc(n)}</span><b>${money(v)}</b></div>`).join('');
+}
+const N={نص:.5,واحد:1,جوج:2,زوج:2,تلاتة:3,تلت:3,ربعة:4,ربع:4,خمسة:5,خمس:5,ستة:6,ست:6,سبعة:7,سبع:7,تمنية:8,تمن:8,تسعود:9,تسعة:9,تسع:9,عشرة:10,حداش:11,طناش:12,تلطاش:13,ربعطاش:14,خمسطاش:15,ستاش:16,سبعطاش:17,تمنطاش:18,تسعطاش:19,عشرين:20,تلاتين:30,ربعين:40,خمسين:50,ستين:60,سبعين:70,تمانين:80,تسعين:90,ميتين:200,ألفين:2000};
+function amountOf(t){
+ let v=0,m=t.match(/\d+([.,]\d+)?/);
+ if(m)v=+m[0].replace(',','.');
+ else{let prev=0;for(let w of t.split(/\s+/)){if(!(w in N)&&w[0]=='و')w=w.slice(1);
+  if(w=='مية'||w=='ألف'){const k=w=='مية'?100:1000,u=prev>1&&prev<10?prev:1;v+=u*k-(u>1?prev:0);prev=0}
+  else if(w in N){prev=N[w];v+=prev}}
+  if(!v)v=/درهمين/.test(t)?2:/درهم/.test(t)?1:0}
+ return /ريال/.test(t)?v/20:v}
+function typeOf(t){return /خسر|ضاع|فسد|تهرس/.test(t)?'loss':/شري|جبت|تقديت/.test(t)?'purchase':/خلص|رجع ليا|سدد/.test(t)?'payment':/كريدي|سلف|دين/.test(t)?'credit':'sale'}
+$('type').innerHTML=Object.keys(T).map(k=>`<option value="${k}">${T[k]}</option>`).join('');
+$('date').value=today();
+$('add').onclick=()=>{const t=$('type').value,a=+$('amount').value,c=$('customer').value.trim(),debt=t=='credit'||t=='payment';if(!(a>0)||debt&&!c)return alert('دخل الثمن، وسمية الكليان فالكريدي');add(t,a,debt?c:'',$('note').value);$('amount').value=$('note').value='';save()};
+$('parse').onclick=()=>{
+ const items=$('text').value.split(/[،,;\n]+|\s+و(?=(?:بعت|شريت|خسرت|كريدي|خلصني))/).map(x=>x.trim()).filter(Boolean).map(x=>{const type=typeOf(x),debt=type=='credit'||type=='payment',m=x.match(/(?:\sل|\sعند\s+)((?:عبد\s+)?[\u0621-\u064A]+)/);return{type,amount:amountOf(x),customer:debt?(m?m[1]:'بلا سمية'):'',note:x}}).filter(i=>i.amount>0);
+ if(!items.length)return alert('ما فهمتش الثمن');
+ if(confirm(items.map(i=>`${T[i.type]}: ${i.amount} ${i.customer}`).join('\n'))){items.forEach(i=>add(i.type,i.amount,i.customer,i.note));$('text').value='';save()}};
+$('mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('الصوت ما مدعومش');const r=new R();r.lang='ar-MA';r.onstart=()=>$('mic').textContent='كنسمع...';r.onresult=e=>$('text').value=e.results[0][0].transcript;r.onend=()=>$('mic').textContent='🎤 هضر';r.onerror=()=>{r.onend();alert('مشكل فالميكروفون')};r.start()};
+$('date').onchange=$('period').onchange=render;
+$('list').onclick=e=>{const id=e.target.dataset.id;if(id&&confirm('تمسح العملية؟')){data=data.filter(x=>x.id!=id);save()}};
+function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
+$('json').onclick=()=>download(`hisabi_${today()}.json`,JSON.stringify(data),'application/json');
+$('csv').onclick=()=>download(`hisabi_${today()}.csv`,'\uFEFF'+[['التاريخ','النوع','الثمن','الكليان','التفاصيل'],...data.map(e=>[e.date,T[e.type],e.amount,e.customer,e.note])].map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d)||!d.every(x=>T[x.type]&&x.date))throw 0;if(confirm('هادشي غادي يعوض البيانات الحالية. نكملو؟')){data=d.map(x=>({...x,customer:x.customer||''}));save()}}catch(_){alert('الملف ما صالحش')}e.target.value=''};
+function tab(t){document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v==t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+tab('add');render();
+</script></body></html>
